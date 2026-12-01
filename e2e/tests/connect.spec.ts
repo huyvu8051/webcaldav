@@ -9,7 +9,17 @@ test.describe('connect', () => {
     await expect(page.getByTestId('server-url')).toBeVisible()
     await expect(page.getByTestId('username')).toBeVisible()
     await expect(page.getByTestId('password')).toBeVisible()
-    await expect(page.getByTestId('preset')).toHaveCount(4)
+    await expect(page.getByTestId('preset')).toHaveCount(5)
+  })
+
+  test('our own server leads the quick-connect row and connects as typed', async ({ page }) => {
+    const chips = page.getByTestId('preset')
+    await expect(chips.first()).toHaveAttribute('data-preset', 'opendiy')
+    await chips.first().click()
+    // No example.com to edit out: this one is the real server.
+    await expect(page.getByTestId('server-url')).toHaveValue('https://caldav.opendiy.vn/')
+    await expect(page.getByTestId('username')).toHaveValue('')
+    await expect(page.getByTestId('password')).toHaveValue('')
   })
 
   test('a preset chip fills the server address and nothing else', async ({ page }) => {
@@ -106,3 +116,38 @@ async function fillConnect(page: import('@playwright/test').Page) {
   await page.getByTestId('username').fill(CREDS.username)
   await page.getByTestId('password').fill(CREDS.password)
 }
+
+test.describe('prefill from the portal', () => {
+  test('server and username arrive filled, password does not', async ({ page }) => {
+    await page.goto('/?server=https%3A%2F%2Fcaldav.opendiy.vn%2F&username=u11')
+    await expect(page.getByTestId('server-url')).toHaveValue('https://caldav.opendiy.vn/')
+    await expect(page.getByTestId('username')).toHaveValue('u11')
+    // The one secret here stays out of the URL: it would land in history and
+    // in every screenshot.
+    await expect(page.getByTestId('password')).toHaveValue('')
+  })
+
+  test('a prefill is not overridden by a saved session', async ({ page }) => {
+    // Someone already connected as one account, then pressed "open in
+    // webcaldav" in the portal for another. Without the guard the page
+    // redirects to the calendar and the handed-over username never shows.
+    await page.goto('/')
+    await page.evaluate(() => localStorage.setItem(
+      'webcaldav.connection',
+      JSON.stringify({ server_url: 'https://old.example.com/', username: 'someone-else', password: 'x' }),
+    ))
+    await page.goto('/?server=https%3A%2F%2Fcaldav.opendiy.vn%2F&username=u11')
+    await expect(page.getByTestId('username')).toHaveValue('u11')
+    await expect(page).toHaveURL(/server=/)
+  })
+
+  test('no prefill still goes straight to the calendar when connected', async ({ page }) => {
+    await page.goto('/')
+    await page.evaluate(() => localStorage.setItem(
+      'webcaldav.connection',
+      JSON.stringify({ server_url: 'https://old.example.com/', username: 'someone-else', password: 'x' }),
+    ))
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/calendar/)
+  })
+})

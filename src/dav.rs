@@ -50,8 +50,14 @@ pub struct NewEvent {
 #[cfg(target_arch = "wasm32")]
 mod live {
     use super::*;
-    use crate::ics::{build_vevent, from_ical_datetime, parse_vevent, to_ical_date, to_ical_datetime, VEventFields};
-    use rsdav::{create_dav_client, AuthMethod, DavAccountType, DavCalendar, DavCalendarObject, DavClient, DavCredentials};
+    use crate::ics::{
+        build_vevent, from_ical_datetime, parse_vevent, to_ical_date, to_ical_datetime,
+        VEventFields,
+    };
+    use rsdav::{
+        create_dav_client, AuthMethod, DavAccountType, DavCalendar, DavCalendarObject, DavClient,
+        DavCredentials,
+    };
 
     fn credentials(config: &ConnectionConfig) -> DavCredentials {
         DavCredentials {
@@ -62,26 +68,41 @@ mod live {
     }
 
     async fn login(config: &ConnectionConfig) -> Result<DavClient, String> {
-        create_dav_client(config.server_url.clone(), credentials(config), AuthMethod::Basic, DavAccountType::Caldav)
-            .await
-            .map_err(|e| e.to_string())
+        create_dav_client(
+            config.server_url.clone(),
+            credentials(config),
+            AuthMethod::Basic,
+            DavAccountType::Caldav,
+        )
+        .await
+        .map_err(|e| e.to_string())
     }
 
     pub async fn list_calendars(config: &ConnectionConfig) -> Result<Vec<CalendarSummary>, String> {
         let client = login(config).await?;
-        let calendars = client.fetch_calendars(None).await.map_err(|e| e.to_string())?;
+        let calendars = client
+            .fetch_calendars(None)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(calendars
             .into_iter()
             .map(|c| CalendarSummary {
                 url: c.url,
-                display_name: c.display_name.unwrap_or_else(|| "(untitled calendar)".to_string()),
+                display_name: c
+                    .display_name
+                    .unwrap_or_else(|| "(untitled calendar)".to_string()),
                 ctag: c.ctag,
                 color: c.calendar_color,
             })
             .collect())
     }
 
-    fn parse_event(calendar_url: &str, data: &str, obj_url: String, etag: Option<String>) -> Option<EventSummary> {
+    fn parse_event(
+        calendar_url: &str,
+        data: &str,
+        obj_url: String,
+        etag: Option<String>,
+    ) -> Option<EventSummary> {
         let parsed = parse_vevent(data)?;
         Some(EventSummary {
             uid: parsed.uid,
@@ -101,13 +122,22 @@ mod live {
         })
     }
 
-    pub async fn list_events_for_calendars(config: &ConnectionConfig, calendar_urls: &[String]) -> Result<EventsFetch, String> {
+    pub async fn list_events_for_calendars(
+        config: &ConnectionConfig,
+        calendar_urls: &[String],
+    ) -> Result<EventsFetch, String> {
         let started = chrono::Utc::now();
         let client = login(config).await?;
         let mut events = Vec::new();
         for calendar_url in calendar_urls {
-            let calendar = DavCalendar { url: calendar_url.clone(), ..Default::default() };
-            let objects = client.fetch_calendar_objects(&calendar, None, None).await.map_err(|e| e.to_string())?;
+            let calendar = DavCalendar {
+                url: calendar_url.clone(),
+                ..Default::default()
+            };
+            let objects = client
+                .fetch_calendar_objects(&calendar, None, None)
+                .await
+                .map_err(|e| e.to_string())?;
             events.extend(objects.into_iter().filter_map(|obj| {
                 let data = obj.data?;
                 parse_event(calendar_url, &data, obj.url, obj.etag)
@@ -168,9 +198,16 @@ mod live {
         })
     }
 
-    pub async fn create_event(config: &ConnectionConfig, calendar_url: &str, new_event: NewEvent) -> Result<(), String> {
+    pub async fn create_event(
+        config: &ConnectionConfig,
+        calendar_url: &str,
+        new_event: NewEvent,
+    ) -> Result<(), String> {
         let client = login(config).await?;
-        let calendar = DavCalendar { url: calendar_url.to_string(), ..Default::default() };
+        let calendar = DavCalendar {
+            url: calendar_url.to_string(),
+            ..Default::default()
+        };
         let uid = new_uid();
         let ical = build_ical(&uid, &new_event);
         client
@@ -183,16 +220,38 @@ mod live {
     /// Updates an event in place, unless `target_calendar_url` differs from the
     /// event's current calendar — CalDAV has no portable "move" operation, so a
     /// cross-calendar move is done as delete-then-create in the target collection.
-    pub async fn update_event(config: &ConnectionConfig, event: &EventSummary, target_calendar_url: &str, updated: NewEvent) -> Result<(), String> {
+    pub async fn update_event(
+        config: &ConnectionConfig,
+        event: &EventSummary,
+        target_calendar_url: &str,
+        updated: NewEvent,
+    ) -> Result<(), String> {
         let client = login(config).await?;
         if target_calendar_url == event.calendar_url {
             let ical = build_ical(&event.uid, &updated);
-            let object = DavCalendarObject { url: event.url.clone(), etag: event.etag.clone(), data: Some(ical) };
-            client.update_calendar_object(&object).await.map_err(|e| e.to_string())?;
+            let object = DavCalendarObject {
+                url: event.url.clone(),
+                etag: event.etag.clone(),
+                data: Some(ical),
+            };
+            client
+                .update_calendar_object(&object)
+                .await
+                .map_err(|e| e.to_string())?;
         } else {
-            let old = DavCalendarObject { url: event.url.clone(), etag: event.etag.clone(), data: None };
-            client.delete_calendar_object(&old).await.map_err(|e| e.to_string())?;
-            let calendar = DavCalendar { url: target_calendar_url.to_string(), ..Default::default() };
+            let old = DavCalendarObject {
+                url: event.url.clone(),
+                etag: event.etag.clone(),
+                data: None,
+            };
+            client
+                .delete_calendar_object(&old)
+                .await
+                .map_err(|e| e.to_string())?;
+            let calendar = DavCalendar {
+                url: target_calendar_url.to_string(),
+                ..Default::default()
+            };
             let ical = build_ical(&event.uid, &updated);
             client
                 .create_calendar_object(&calendar, &ical, &format!("{}.ics", event.uid))
@@ -202,10 +261,20 @@ mod live {
         Ok(())
     }
 
-    pub async fn delete_event(config: &ConnectionConfig, event: &EventSummary) -> Result<(), String> {
+    pub async fn delete_event(
+        config: &ConnectionConfig,
+        event: &EventSummary,
+    ) -> Result<(), String> {
         let client = login(config).await?;
-        let object = DavCalendarObject { url: event.url.clone(), etag: event.etag.clone(), data: None };
-        client.delete_calendar_object(&object).await.map_err(|e| e.to_string())?;
+        let object = DavCalendarObject {
+            url: event.url.clone(),
+            etag: event.etag.clone(),
+            data: None,
+        };
+        client
+            .delete_calendar_object(&object)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 }
@@ -219,23 +288,40 @@ mod stub {
 
     const NOT_AVAILABLE: &str = "CalDAV operations only run in the browser (wasm32 target)";
 
-    pub async fn list_calendars(_config: &ConnectionConfig) -> Result<Vec<CalendarSummary>, String> {
+    pub async fn list_calendars(
+        _config: &ConnectionConfig,
+    ) -> Result<Vec<CalendarSummary>, String> {
         Err(NOT_AVAILABLE.to_string())
     }
 
-    pub async fn list_events_for_calendars(_config: &ConnectionConfig, _calendar_urls: &[String]) -> Result<EventsFetch, String> {
+    pub async fn list_events_for_calendars(
+        _config: &ConnectionConfig,
+        _calendar_urls: &[String],
+    ) -> Result<EventsFetch, String> {
         Err(NOT_AVAILABLE.to_string())
     }
 
-    pub async fn create_event(_config: &ConnectionConfig, _calendar_url: &str, _new_event: NewEvent) -> Result<(), String> {
+    pub async fn create_event(
+        _config: &ConnectionConfig,
+        _calendar_url: &str,
+        _new_event: NewEvent,
+    ) -> Result<(), String> {
         Err(NOT_AVAILABLE.to_string())
     }
 
-    pub async fn update_event(_config: &ConnectionConfig, _event: &EventSummary, _target_calendar_url: &str, _updated: NewEvent) -> Result<(), String> {
+    pub async fn update_event(
+        _config: &ConnectionConfig,
+        _event: &EventSummary,
+        _target_calendar_url: &str,
+        _updated: NewEvent,
+    ) -> Result<(), String> {
         Err(NOT_AVAILABLE.to_string())
     }
 
-    pub async fn delete_event(_config: &ConnectionConfig, _event: &EventSummary) -> Result<(), String> {
+    pub async fn delete_event(
+        _config: &ConnectionConfig,
+        _event: &EventSummary,
+    ) -> Result<(), String> {
         Err(NOT_AVAILABLE.to_string())
     }
 }

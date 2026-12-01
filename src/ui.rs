@@ -31,19 +31,24 @@ pub fn Spinner(#[prop(optional, into)] class: String) -> impl IntoView {
 pub fn PendingButton(
     #[prop(into)] pending: Signal<bool>,
     /// Resting label.
-    #[prop(into)] label: Signal<String>,
+    #[prop(into)]
+    label: Signal<String>,
     /// In-flight label. Present tense, because it is describing the wait.
-    #[prop(into)] busy: Signal<String>,
+    #[prop(into)]
+    busy: Signal<String>,
     #[prop(into)] class: String,
     /// `true` lets a parent `<form>`'s `on:submit` fire. Default is a plain
     /// button that does nothing but call `on_click`.
-    #[prop(optional)] submit: bool,
+    #[prop(optional)]
+    submit: bool,
     /// Disabling beyond the pending state -- an unsatisfied form, say.
-    #[prop(optional, into)] disabled: Signal<bool>,
+    #[prop(optional, into)]
+    disabled: Signal<bool>,
     #[prop(optional)] on_click: Option<Callback<()>>,
     /// Stable hook for the e2e suite. Text and glyphs move around; this does
     /// not, which is the whole reason the tests address it instead.
-    #[prop(optional, into)] testid: String,
+    #[prop(optional, into)]
+    testid: String,
 ) -> impl IntoView {
     view! {
         <button

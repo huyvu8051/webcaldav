@@ -2,14 +2,29 @@ use crate::dav::{self, CalendarSummary, EventSummary, NewEvent};
 use crate::layout::{Footer, TopBar};
 #[cfg_attr(not(feature = "hydrate"), allow(unused_imports))]
 use crate::storage::{self, CalendarPrefs, ConnectionConfig};
+use crate::ui::{PendingButton, PendingIconButton};
 use chrono::{Datelike, Duration, NaiveDate};
 use leptos::prelude::*;
-use crate::ui::{PendingButton, PendingIconButton};
 use leptos_router::hooks::use_navigate;
 use std::collections::{HashMap, HashSet};
 
-const REMINDER_PRESETS: &[(&str, i64)] = &[("5", 5), ("15", 15), ("30", 30), ("60", 60), ("1440", 1440), ("2880", 2880), ("10080", 10080)];
-const TRAVEL_PRESETS: &[(&str, i64)] = &[("0", 0), ("15", 15), ("30", 30), ("45", 45), ("60", 60), ("90", 90)];
+const REMINDER_PRESETS: &[(&str, i64)] = &[
+    ("5", 5),
+    ("15", 15),
+    ("30", 30),
+    ("60", 60),
+    ("1440", 1440),
+    ("2880", 2880),
+    ("10080", 10080),
+];
+const TRAVEL_PRESETS: &[(&str, i64)] = &[
+    ("0", 0),
+    ("15", 15),
+    ("30", 30),
+    ("45", 45),
+    ("60", 60),
+    ("90", 90),
+];
 /// Seed colours for calendars with no stored preference.
 ///
 /// DESIGN.md's single-accent rule governs chrome, not categorical data colour
@@ -61,7 +76,11 @@ fn unit_multiplier(unit: &str) -> i64 {
 fn preset_minutes(preset: &str, custom_value: &str, custom_unit: &str) -> Option<i64> {
     match preset {
         "none" | "" => None,
-        "custom" => custom_value.trim().parse::<i64>().ok().map(|v| v * unit_multiplier(custom_unit)),
+        "custom" => custom_value
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .map(|v| v * unit_multiplier(custom_unit)),
         other => other.parse::<i64>().ok(),
     }
 }
@@ -144,7 +163,8 @@ impl EventForm {
         self.end.set(event.end.clone());
         self.all_day.set(event.all_day);
         self.location.set(event.location.clone());
-        self.priority.set(event.priority.map(|p| p.to_string()).unwrap_or_default());
+        self.priority
+            .set(event.priority.map(|p| p.to_string()).unwrap_or_default());
         self.busy.set(match event.busy {
             Some(true) => "busy".to_string(),
             Some(false) => "free".to_string(),
@@ -199,8 +219,16 @@ impl EventForm {
                 "free" => Some(false),
                 _ => None,
             },
-            reminder_minutes: preset_minutes(&self.reminder_preset.get_untracked(), &self.reminder_value.get_untracked(), &self.reminder_unit.get_untracked()),
-            travel_minutes: preset_minutes(&self.travel_preset.get_untracked(), &self.travel_value.get_untracked(), &self.travel_unit.get_untracked()),
+            reminder_minutes: preset_minutes(
+                &self.reminder_preset.get_untracked(),
+                &self.reminder_value.get_untracked(),
+                &self.reminder_unit.get_untracked(),
+            ),
+            travel_minutes: preset_minutes(
+                &self.travel_preset.get_untracked(),
+                &self.travel_value.get_untracked(),
+                &self.travel_unit.get_untracked(),
+            ),
         }
     }
 }
@@ -227,10 +255,12 @@ fn random_fill(form: EventForm) {
 
     form.priority.set(pick(&["", "1", "5", "9"]));
     form.busy.set(pick(&["", "busy", "free"]));
-    form.reminder_preset.set(pick(&["none", "5", "15", "30", "60", "1440"]));
+    form.reminder_preset
+        .set(pick(&["none", "5", "15", "30", "60", "1440"]));
     form.reminder_value.set(String::new());
     form.reminder_unit.set("minutes".to_string());
-    form.travel_preset.set(pick(&["none", "0", "15", "30", "45", "60"]));
+    form.travel_preset
+        .set(pick(&["none", "0", "15", "30", "45", "60"]));
     form.travel_value.set(String::new());
     form.travel_unit.set("minutes".to_string());
 
@@ -314,7 +344,8 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
     let last_synced = RwSignal::new(Option::<chrono::DateTime<chrono::Local>>::None);
 
     let today = chrono::Local::now().date_naive();
-    let current_month = RwSignal::new(NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap());
+    let current_month =
+        RwSignal::new(NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap());
     let selected_day = RwSignal::new(Option::<NaiveDate>::None);
 
     let editing_event = RwSignal::new(Option::<EventSummary>::None);
@@ -332,7 +363,11 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
     let form = EventForm::new();
 
     let calendar_color = move |calendar_url: &str| -> String {
-        calendar_colors.get().get(calendar_url).cloned().unwrap_or_else(|| COLOR_POOL[0].to_string())
+        calendar_colors
+            .get()
+            .get(calendar_url)
+            .cloned()
+            .unwrap_or_else(|| COLOR_POOL[0].to_string())
     };
 
     // Every network call on this page is an Action. `.pending()` is derived
@@ -340,8 +375,14 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
     // longer be left stuck by an error path, and the button bound to it is
     // reading the request's real state rather than a copy of it.
     let refresh = Action::new_local(move |_: &()| async move {
-        let Some(cfg) = config.get_untracked() else { return };
-        let urls: Vec<String> = calendars.get_untracked().iter().map(|c| c.url.clone()).collect();
+        let Some(cfg) = config.get_untracked() else {
+            return;
+        };
+        let urls: Vec<String> = calendars
+            .get_untracked()
+            .iter()
+            .map(|c| c.url.clone())
+            .collect();
         if urls.is_empty() {
             return;
         }
@@ -377,7 +418,10 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
                     let mut changed = false;
                     for (i, cal) in found.iter().enumerate() {
                         if !prefs.colors.contains_key(&cal.url) {
-                            prefs.colors.insert(cal.url.clone(), COLOR_POOL[i % COLOR_POOL.len()].to_string());
+                            prefs.colors.insert(
+                                cal.url.clone(),
+                                COLOR_POOL[i % COLOR_POOL.len()].to_string(),
+                            );
                             changed = true;
                         }
                     }
@@ -385,7 +429,14 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
                         storage::save_calendar_prefs(&prefs);
                     }
                     calendar_colors.set(prefs.colors);
-                    hidden_calendars.set(prefs.hidden.into_iter().filter(|(_, hidden)| *hidden).map(|(url, _)| url).collect());
+                    hidden_calendars.set(
+                        prefs
+                            .hidden
+                            .into_iter()
+                            .filter(|(_, hidden)| *hidden)
+                            .map(|(url, _)| url)
+                            .collect(),
+                    );
                     calendars.set(found);
                     refresh_events();
                 }
@@ -420,7 +471,6 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
         });
     }
 
-
     // Nothing here polls, so returning to the tab is the only moment the app
     // can notice someone changed the calendar from another device. Apple
     // Calendar, Thunderbird and DAVx5 all refresh on foreground for the same
@@ -431,27 +481,28 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
         // user must not trigger one per switch. Below the floor the data is
         // young enough that the round trip buys nothing.
         const REFRESH_FLOOR_SECS: i64 = 60;
-        let handle = window_event_listener_untyped(
-            "visibilitychange",
-            move |_| {
-                if document().hidden() {
-                    return;
-                }
-                let stale = last_synced.get_untracked().map_or(true, |t| {
-                    (chrono::Local::now() - t).num_seconds() >= REFRESH_FLOOR_SECS
-                });
-                if stale {
-                    refresh_events();
-                }
-            },
-        );
+        let handle = window_event_listener_untyped("visibilitychange", move |_| {
+            if document().hidden() {
+                return;
+            }
+            let stale = last_synced.get_untracked().map_or(true, |t| {
+                (chrono::Local::now() - t).num_seconds() >= REFRESH_FLOOR_SECS
+            });
+            if stale {
+                refresh_events();
+            }
+        });
         on_cleanup(move || handle.remove());
     }
 
     let persist_prefs = move || {
         let prefs = CalendarPrefs {
             colors: calendar_colors.get_untracked(),
-            hidden: hidden_calendars.get_untracked().into_iter().map(|url| (url, true)).collect(),
+            hidden: hidden_calendars
+                .get_untracked()
+                .into_iter()
+                .map(|url| (url, true))
+                .collect(),
         };
         storage::save_calendar_prefs(&prefs);
     };
@@ -473,7 +524,12 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
     };
 
     let first_visible_calendar = move || {
-        calendars.get_untracked().iter().map(|c| c.url.clone()).find(|url| !hidden_calendars.get_untracked().contains(url)).unwrap_or_default()
+        calendars
+            .get_untracked()
+            .iter()
+            .map(|c| c.url.clone())
+            .find(|url| !hidden_calendars.get_untracked().contains(url))
+            .unwrap_or_default()
     };
 
     // Only the selection. The four lines that used to follow -- clearing the
@@ -496,7 +552,9 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
         async move {
             let Some(cfg) = cfg else { return };
             let result = match editing {
-                Some(existing) => dav::update_event(&cfg, &existing, &target_calendar, new_event).await,
+                Some(existing) => {
+                    dav::update_event(&cfg, &existing, &target_calendar, new_event).await
+                }
                 None => dav::create_event(&cfg, &target_calendar, new_event).await,
             };
             match result {
@@ -597,7 +655,11 @@ pub fn CalendarGridRoutePage() -> impl IntoView {
     let events_on = move |day: NaiveDate| -> Vec<EventSummary> {
         let prefix = day.format("%Y-%m-%d").to_string();
         let hidden = hidden_calendars.get();
-        events.get().into_iter().filter(|e| e.start.starts_with(&prefix) && !hidden.contains(&e.calendar_url)).collect()
+        events
+            .get()
+            .into_iter()
+            .filter(|e| e.start.starts_with(&prefix) && !hidden.contains(&e.calendar_url))
+            .collect()
     };
 
     view! {

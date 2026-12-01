@@ -30,7 +30,10 @@ pub struct VEventFields<'a> {
 }
 
 pub fn to_ical_datetime(input: &str) -> String {
-    let digits: String = input.chars().filter(|c| c.is_ascii_digit() || *c == 'T').collect();
+    let digits: String = input
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == 'T')
+        .collect();
     format!("{digits}00")
 }
 
@@ -42,7 +45,11 @@ fn parse_yyyymmdd(v: &str) -> Option<NaiveDate> {
     if v.len() < 8 {
         return None;
     }
-    NaiveDate::from_ymd_opt(v[0..4].parse().ok()?, v[4..6].parse().ok()?, v[6..8].parse().ok()?)
+    NaiveDate::from_ymd_opt(
+        v[0..4].parse().ok()?,
+        v[4..6].parse().ok()?,
+        v[6..8].parse().ok()?,
+    )
 }
 
 pub fn from_ical_datetime(value: &str) -> String {
@@ -141,7 +148,10 @@ pub fn build_vevent(fields: &VEventFields) -> String {
     }
     out.push_str(&format!("SUMMARY:{}\r\n", escape_text(fields.summary)));
     if !fields.description.is_empty() {
-        out.push_str(&format!("DESCRIPTION:{}\r\n", escape_text(fields.description)));
+        out.push_str(&format!(
+            "DESCRIPTION:{}\r\n",
+            escape_text(fields.description)
+        ));
     }
     if !fields.location.is_empty() {
         out.push_str(&format!("LOCATION:{}\r\n", escape_text(fields.location)));
@@ -150,7 +160,10 @@ pub fn build_vevent(fields: &VEventFields) -> String {
         out.push_str(&format!("PRIORITY:{p}\r\n"));
     }
     if let Some(busy) = fields.busy {
-        out.push_str(&format!("TRANSP:{}\r\n", if busy { "OPAQUE" } else { "TRANSPARENT" }));
+        out.push_str(&format!(
+            "TRANSP:{}\r\n",
+            if busy { "OPAQUE" } else { "TRANSPARENT" }
+        ));
     }
     if let Some(minutes) = fields.reminder_minutes {
         out.push_str("BEGIN:VALARM\r\n");
@@ -258,10 +271,20 @@ pub fn parse_vevent(raw: &str) -> Option<ParsedEvent> {
         }
     }
 
-    let reminder_minutes = alarms.iter().find(|(d, _)| d == REMINDER_LABEL).map(|(_, m)| *m).or_else(|| {
-        alarms.iter().find(|(d, _)| d != TRAVEL_LABEL).map(|(_, m)| *m)
-    });
-    let travel_minutes = alarms.iter().find(|(d, _)| d == TRAVEL_LABEL).map(|(_, m)| *m);
+    let reminder_minutes = alarms
+        .iter()
+        .find(|(d, _)| d == REMINDER_LABEL)
+        .map(|(_, m)| *m)
+        .or_else(|| {
+            alarms
+                .iter()
+                .find(|(d, _)| d != TRAVEL_LABEL)
+                .map(|(_, m)| *m)
+        });
+    let travel_minutes = alarms
+        .iter()
+        .find(|(d, _)| d == TRAVEL_LABEL)
+        .map(|(_, m)| *m);
 
     Some(ParsedEvent {
         uid,

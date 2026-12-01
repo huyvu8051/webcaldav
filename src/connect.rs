@@ -2,7 +2,11 @@ use crate::dav;
 use crate::storage::{self, ConnectionConfig};
 use crate::ui::PendingButton;
 use leptos::prelude::*;
-use leptos_router::hooks::use_navigate;
+use leptos_router::hooks::{use_navigate, use_query_map};
+
+/// Our own server. The presets below are example.com templates the user still
+/// has to edit; this one connects as typed, so it leads and keeps the accent.
+const OUR_SERVER: (&str, &str) = ("opendiy", "https://caldav.opendiy.vn/");
 
 const PRESETS: &[(&str, &str)] = &[
     ("Nextcloud", "https://cloud.example.com/remote.php/dav/"),
@@ -22,17 +26,41 @@ const INPUT_CLASSES: &str = "w-full h-11 bg-canvas border border-black/[0.08] ro
 pub fn ConnectRoutePage() -> impl IntoView {
     let navigate = use_navigate();
 
-    let server_url = RwSignal::new(String::new());
-    let username = RwSignal::new(String::new());
+    // `?server=` and `?username=`, so the portal can hand somebody over with
+    // the two fields they would otherwise retype off another tab. The
+    // password is deliberately not among them: it is the one secret here,
+    // and a secret in a URL lands in history and in every screenshot.
+    //
+    // Prefilling only. Nothing is fetched until Connect is pressed, so a
+    // crafted link can fill a box the visitor could have typed into anyway
+    // -- and they can see what is in it before anything happens.
+    let query = use_query_map();
+    let prefill = |key: &str| {
+        query
+            .read_untracked()
+            .get(key)
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    let server_url = RwSignal::new(prefill("server"));
+    let username = RwSignal::new(prefill("username"));
     let password = RwSignal::new(String::new());
     let password_visible = RwSignal::new(false);
     let status = RwSignal::new(String::new());
 
+    // Already connected? Go straight to the calendar -- unless the visitor
+    // arrived carrying a prefill, which is somebody saying which account they
+    // want. Without this check, the portal's "open in webcaldav" button drops
+    // anyone with a saved session into the *old* account, and the username
+    // they were handed never appears.
     #[cfg(feature = "hydrate")]
     {
         let navigate = navigate.clone();
+        let asked_for_an_account =
+            !server_url.get_untracked().is_empty() || !username.get_untracked().is_empty();
         Effect::new(move |_| {
-            if storage::load().is_some() {
+            if !asked_for_an_account && storage::load().is_some() {
                 navigate("/calendar", Default::default());
             }
         });
@@ -98,6 +126,16 @@ pub fn ConnectRoutePage() -> impl IntoView {
                     <div class="flex flex-col gap-2.5">
                         <span class="text-caption font-semibold text-ink">"Quick connect"</span>
                         <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                data-testid="preset"
+                                data-preset=OUR_SERVER.0
+                                class="px-4 py-2 rounded-full border border-action \
+                                       text-caption text-action bg-canvas"
+                                on:click=move |_| server_url.set(OUR_SERVER.1.to_string())
+                            >
+                                {OUR_SERVER.0}
+                            </button>
                             {PRESETS
                                 .iter()
                                 .map(|(name, url)| {

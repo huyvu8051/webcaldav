@@ -29,7 +29,10 @@ pub fn load() -> Option<ConnectionConfig> {
 #[cfg(target_arch = "wasm32")]
 pub fn save(config: &ConnectionConfig) {
     if let Ok(raw) = serde_json::to_string(config) {
-        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+        if let Some(storage) = web_sys::window()
+            .and_then(|w| w.local_storage().ok())
+            .flatten()
+        {
             let _ = storage.set_item(STORAGE_KEY, &raw);
         }
     }
@@ -37,7 +40,10 @@ pub fn save(config: &ConnectionConfig) {
 
 #[cfg(target_arch = "wasm32")]
 pub fn clear() {
-    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+    if let Some(storage) = web_sys::window()
+        .and_then(|w| w.local_storage().ok())
+        .flatten()
+    {
         let _ = storage.remove_item(STORAGE_KEY);
     }
 }
@@ -56,7 +62,10 @@ pub fn load_calendar_prefs() -> CalendarPrefs {
 #[cfg(target_arch = "wasm32")]
 pub fn save_calendar_prefs(prefs: &CalendarPrefs) {
     if let Ok(raw) = serde_json::to_string(prefs) {
-        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+        if let Some(storage) = web_sys::window()
+            .and_then(|w| w.local_storage().ok())
+            .flatten()
+        {
             let _ = storage.set_item(PREFS_KEY, &raw);
         }
     }
