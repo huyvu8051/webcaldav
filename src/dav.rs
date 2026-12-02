@@ -210,16 +210,47 @@ mod live {
         };
         let uid = new_uid();
         let ical = build_ical(&uid, &new_event);
-        client
-            .create_calendar_object(&calendar, &ical, &format!("{uid}.ics"))
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        written(
+            "Create",
+            client
+                .create_calendar_object(&calendar, &ical, &format!("{uid}.ics"))
+                .await
+                .map_err(|e| e.to_string())?,
+        )
     }
 
     /// Updates an event in place, unless `target_calendar_url` differs from the
     /// event's current calendar — CalDAV has no portable "move" operation, so a
     /// cross-calendar move is done as delete-then-create in the target collection.
+    /// rsdav answers `Ok` for every response it managed to send, including
+    /// a 412 or a 403. Its `HttpResult` carries the status and nothing reads
+    /// it, so a refused write arrived here as a success: the form closed,
+    /// the list refreshed, and the edit was gone.
+    ///
+    /// That is how an update against caldav-rs failed for every attempt
+    /// while the UI said it had saved. The server was refusing an `If-Match`
+    /// whose quotes rsdav had dropped; none of that could be seen from here,
+    /// because the only thing that knew was discarded one line earlier.
+    ///
+    /// 412 gets its own sentence. It means somebody or something else
+    /// changed this event since it was opened, and "try again" is the actual
+    /// remedy -- a raw status code is not something to hand a person.
+    fn written(what: &str, r: rsdav::request::HttpResult) -> Result<(), String> {
+        if r.ok {
+            return Ok(());
+        }
+        if r.status == 412 {
+            return Err(format!(
+                "{what} failed: this event changed somewhere else since you opened it. \
+                 Refresh and try again."
+            ));
+        }
+        Err(format!(
+            "{what} failed: HTTP {} {}",
+            r.status, r.status_text
+        ))
+    }
+
     pub async fn update_event(
         config: &ConnectionConfig,
         event: &EventSummary,
@@ -234,29 +265,38 @@ mod live {
                 etag: event.etag.clone(),
                 data: Some(ical),
             };
-            client
-                .update_calendar_object(&object)
-                .await
-                .map_err(|e| e.to_string())?;
+            written(
+                "Update",
+                client
+                    .update_calendar_object(&object)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            )?;
         } else {
             let old = DavCalendarObject {
                 url: event.url.clone(),
                 etag: event.etag.clone(),
                 data: None,
             };
-            client
-                .delete_calendar_object(&old)
-                .await
-                .map_err(|e| e.to_string())?;
+            written(
+                "Move",
+                client
+                    .delete_calendar_object(&old)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            )?;
             let calendar = DavCalendar {
                 url: target_calendar_url.to_string(),
                 ..Default::default()
             };
             let ical = build_ical(&event.uid, &updated);
-            client
-                .create_calendar_object(&calendar, &ical, &format!("{}.ics", event.uid))
-                .await
-                .map_err(|e| e.to_string())?;
+            written(
+                "Move",
+                client
+                    .create_calendar_object(&calendar, &ical, &format!("{}.ics", event.uid))
+                    .await
+                    .map_err(|e| e.to_string())?,
+            )?;
         }
         Ok(())
     }
@@ -271,11 +311,13 @@ mod live {
             etag: event.etag.clone(),
             data: None,
         };
-        client
-            .delete_calendar_object(&object)
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        written(
+            "Delete",
+            client
+                .delete_calendar_object(&object)
+                .await
+                .map_err(|e| e.to_string())?,
+        )
     }
 }
 
