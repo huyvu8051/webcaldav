@@ -63,16 +63,27 @@ jobs:
       # whole change exists to remove.
       - name: Point the manifest at this image
         env:
-          TOKEN: ${{ secrets.INFRA_DEPLOY_TOKEN }}
+          KEY: ${{ secrets.INFRA_DEPLOY_KEY }}
           FILE: argocd/manifests/webcaldav/deployment.yaml
           IMAGE: ghcr.io/huyvu8051/webcaldav
         run: |
           set -euo pipefail
-          if [ -z "${TOKEN:-}" ]; then
-            echo "::error::INFRA_DEPLOY_TOKEN is unset. The image is pushed but nothing will deploy it."
+          # Checked for content, not just for being set. `gh secret set`
+          # without --body reads stdin, and a non-interactive shell hands it
+          # nothing -- which creates a secret that exists, lists fine, and is
+          # empty. That is how the first attempt at this failed.
+          if [ "${#KEY}" -lt 100 ]; then
+            echo "::error::INFRA_DEPLOY_KEY is missing or empty. The image is pushed but nothing will deploy it."
             exit 1
           fi
-          git clone --depth=1 "https://x-access-token:$TOKEN@github.com/huyvu8051/infra.git" infra-writeback
+          # A deploy key on the infra repo, not a PAT: it can write to that
+          # one repository and reach nothing else the account owns.
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/infra_key
+          chmod 600 ~/.ssh/infra_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/infra_key -o IdentitiesOnly=yes"
+          git clone --depth=1 git@github.com:huyvu8051/infra.git infra-writeback
           cd infra-writeback
           git config user.name  "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
