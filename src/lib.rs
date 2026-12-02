@@ -6,6 +6,8 @@ pub mod dav;
 pub mod ics;
 pub mod layout;
 pub mod storage;
+#[cfg(feature = "ssr")]
+pub mod telemetry;
 pub mod ui;
 
 use leptos::prelude::*;
