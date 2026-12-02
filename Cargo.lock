@@ -1754,7 +1754,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 [[package]]
 name = "rsdav"
 version = "0.1.0"
-source = "git+https://github.com/huyvu8051/rsdav#1d41cb1b97e2e476082ef3726bc0ceff03c67363"
+source = "git+https://github.com/huyvu8051/rsdav#6bdbb180b56ace63fdd77cc8a24354c1db737577"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
