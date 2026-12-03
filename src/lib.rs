@@ -194,11 +194,15 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <MetaTags/>
                 // In <head> and not deferred: `recordAfter` only accepts
                 // DOMContentLoaded or load, so a late init never records.
+                // Merged, not assigned. Anything that ran before this --
+                // a Playwright `addInitScript`, a bookmarklet, a dev shell --
+                // keeps its values, which is how the e2e suite points
+                // recording at a store of its own instead of production.
                 <script>
                     {concat!(
-                        "window.__FARO__={app:\"webcaldav\",version:\"",
+                        "window.__FARO__=Object.assign({app:\"webcaldav\",version:\"",
                         env!("CARGO_PKG_VERSION"),
-                        "\"};"
+                        "\"},window.__FARO__||{});"
                     )}
                 </script>
                 <script src="/pkg/faro-web-sdk.js"></script>
