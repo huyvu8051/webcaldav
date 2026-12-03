@@ -5,28 +5,72 @@
   // blocker ate them. Telemetry must never be the reason a page breaks.
   if (!F || !R) return;
 
+  // Replay goes to its own service, everything else stays on Alloy.
+  //
+  // Split here rather than behind one endpoint on purpose: recording is
+  // ~99% of the bytes and 0% of what an alert fires on, and a fan-out in
+  // front of Alloy would put errors and web vitals behind a service that
+  // did not exist last week.
+  var REPLAY_EVENT = "faro.session_recording.event";
+  var isReplay = function (item) {
+    return item.type === F.TransportItemType.EVENT
+      && item.payload
+      && item.payload.name === REPLAY_EVENT;
+  };
+
+  // A FetchTransport that drops what is not its half.
+  //
+  // `send` is wrapped on the instance rather than subclassed: the class
+  // keeps a delivery queue, a retry policy and a promise buffer in its
+  // constructor, and a subclass that gets any of that wrong fails the way
+  // this whole area fails -- silently, with isRecording still true.
+  var split = function (opts, keep) {
+    var t = new F.FetchTransport(opts);
+    var deliver = t.send.bind(t);
+    t.send = function (items) {
+      var mine = items.filter(keep);
+      if (mine.length) return deliver(mine);
+    };
+    return t;
+  };
+
   var faro = F.initializeFaro({
-    url: C.url || "https://faro.opendiy.vn/collect",
     app: { name: C.app || "webcaldav", version: C.version || "0", environment: "production" },
+
+    transports: [
+      split(
+        {
+          url: C.url || "https://faro.opendiy.vn/collect",
+          // Off, and not by oversight.
+          //
+          // Turning it on makes the SDK send `Content-Encoding: gzip`, and
+          // Alloy's faro.receiver does not decompress a request body -- it
+          // reads the gzip bytes as JSON and refuses them. Grafana Cloud's
+          // collector handles it; the OSS receiver does not. Measured end to
+          // end: with it on, every payload from every app was dropped and the
+          // only evidence anywhere was "Delivery retries exhausted" in a
+          // console nobody watches.
+          requestCompression: false,
+        },
+        function (item) { return !isReplay(item); }
+      ),
+      split(
+        {
+          url: C.replayUrl || "https://replay.opendiy.vn/chunks",
+          // On here, because this endpoint is ours and it decompresses.
+          // Worth the difference on this channel specifically: 307KB raw
+          // against 66KB gzipped over the same 43 seconds, and this is the
+          // channel carrying almost all of it.
+          requestCompression: true,
+        },
+        isReplay
+      ),
+    ],
 
     // Not decorative: without a session the replay instrumentation reports
     // `isRecordingSessionEligible() === false`, `startRecording()` still
     // resolves, and nothing is ever recorded. Measured, not guessed.
     sessionTracking: { enabled: true, samplingRate: 1 },
-
-    // Off, and not by oversight.
-    //
-    // Turning it on makes the SDK send `Content-Encoding: gzip`, and Alloy's
-    // faro.receiver does not decompress a request body -- it reads the gzip
-    // bytes as JSON and refuses them. Grafana Cloud's collector handles it;
-    // the OSS receiver does not. Measured end to end: with it on, every
-    // payload from every app was dropped and the only evidence anywhere was
-    // "Delivery retries exhausted" in a console nobody watches.
-    //
-    // The cost of leaving it off is 4.6x on the wire -- 307KB raw against
-    // 66KB gzipped over the same 43 seconds. That is the price of the
-    // receiver we actually run, and losing 100% of the data is worse.
-    requestCompression: false,
 
     instrumentations: [
       ...F.getWebInstrumentations({ captureConsole: false }),
