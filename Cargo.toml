@@ -83,3 +83,22 @@ bin-default-features = false
 lib-features = ["hydrate"]
 lib-default-features = false
 hash-files = true
+
+# The wasm the browser downloads, which is a different problem from the
+# server binary: size is the whole cost and every visitor pays it on a cold
+# load.
+#
+# Measured on the 10.1MB build this replaces: the `name` custom section was
+# 7818KB of it -- 77% of what users downloaded was Rust function names.
+# opt-level='z' and LTO were tried first and made the raw module *larger*
+# (8.9MB against 6.3MB), so the name section, not codegen, was always the
+# thing to address.
+#
+# The cost is real and one-way: a WASM panic now arrives in Faro as
+# `wasm-function[8231]` rather than a path through the source. The build is
+# reproducible from the image's own commit, so decoding a frame means
+# rebuilding this profile with `strip = false` and reading the index out of
+# the name section -- rare, and not worth 7.8MB on every first visit.
+[profile.wasm-release]
+inherits = "release"
+strip = true

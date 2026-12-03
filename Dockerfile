@@ -27,9 +27,9 @@ FROM chef AS wasm-builder
 RUN rustup target add wasm32-unknown-unknown
 RUN cargo install wasm-bindgen-cli --version 0.2.129 --locked
 COPY --from=planner /app/recipe.json recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json --target wasm32-unknown-unknown --no-default-features --features hydrate
+RUN cargo chef cook --profile wasm-release --recipe-path recipe.json --target wasm32-unknown-unknown --no-default-features --features hydrate
 COPY . .
-RUN cargo build --release --lib --target wasm32-unknown-unknown --no-default-features --features hydrate
+RUN cargo build --profile wasm-release --lib --target wasm32-unknown-unknown --no-default-features --features hydrate
 # Content-hash the wasm bundle's output name so every build with changed
 # JS/wasm gets a brand new /pkg/webcaldav-<hash>.* URL — the actual
 # cache-busting mechanism `cargo leptos build`'s `hash-files = true` would
@@ -37,9 +37,9 @@ RUN cargo build --release --lib --target wasm32-unknown-unknown --no-default-fea
 # Dockerfile) bypasses cargo-leptos entirely and never produces one on its
 # own. LEPTOS_OUTPUT_NAME is read at container startup (see ENTRYPOINT
 # below) so the SSR shell's <script src> always points at this build's hash.
-RUN HASH=$(sha256sum target/wasm32-unknown-unknown/release/webcaldav.wasm | cut -c1-12) && \
+RUN HASH=$(sha256sum target/wasm32-unknown-unknown/wasm-release/webcaldav.wasm | cut -c1-12) && \
     echo "webcaldav-$HASH" > /app/output-name.txt && \
-    wasm-bindgen target/wasm32-unknown-unknown/release/webcaldav.wasm --out-dir pkg --out-name "webcaldav-$HASH" --target web --no-typescript
+    wasm-bindgen target/wasm32-unknown-unknown/wasm-release/webcaldav.wasm --out-dir pkg --out-name "webcaldav-$HASH" --target web --no-typescript
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
