@@ -71,6 +71,17 @@ async fn main() -> anyhow::Result<()> {
                     },
                 ),
         )
+        // Registered after .layer(), which is what keeps it out of the
+        // access log: axum applies a layer to the routes already on the
+        // router, not to ones added afterwards.
+        //
+        // This app's probes currently hit `/`, the real page, so they are
+        // indistinguishable from a visitor in the log and cannot be filtered
+        // out. The sibling apps measured their own probes at 99.5% of all
+        // log lines. Adding the route has to ship before the Deployment is
+        // pointed at it, or a probe would ask an old pod for a path it does
+        // not serve and the rollout would stall on readiness.
+        .route("/health", axum::routing::get(|| async { "OK" }))
         .with_state(leptos_options.clone());
 
     let addr: std::net::SocketAddr = format!("0.0.0.0:{port}").parse()?;
