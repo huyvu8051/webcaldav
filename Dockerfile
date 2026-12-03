@@ -41,6 +41,19 @@ RUN HASH=$(sha256sum target/wasm32-unknown-unknown/wasm-release/webcaldav.wasm |
     echo "webcaldav-$HASH" > /app/output-name.txt && \
     wasm-bindgen target/wasm32-unknown-unknown/wasm-release/webcaldav.wasm --out-dir pkg --out-name "webcaldav-$HASH" --target web --no-typescript
 
+# Faro, served from our own origin rather than a CDN.
+#
+# This page keeps a CalDAV password in localStorage. A third-party script tag
+# can read it, and `@latest` on a CDN means the bytes can change without a
+# deploy -- so the SDK is fetched once here, at a pinned version, and shipped
+# in our own /pkg alongside the wasm.
+ARG FARO_VERSION=2.16.0
+RUN curl -sfL -o pkg/faro-web-sdk.js \
+      "https://unpkg.com/@grafana/faro-web-sdk@${FARO_VERSION}/dist/bundle/faro-web-sdk.iife.js" && \
+    curl -sfL -o pkg/faro-replay.js \
+      "https://unpkg.com/@grafana/faro-instrumentation-replay@${FARO_VERSION}/dist/bundle/faro-instrumentation-replay.iife.js" && \
+    test -s pkg/faro-web-sdk.js && test -s pkg/faro-replay.js
+
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/target/release/webcaldav /usr/local/bin/webcaldav

@@ -152,27 +152,24 @@ select.field-select {
 }
 "#;
 
-/// Frontend observability: errors and Core Web Vitals, to the Faro receiver
-/// Alloy already runs at faro.opendiy.vn.
+/// Frontend observability: errors, Core Web Vitals and session replay.
 ///
-/// Not `@grafana/faro-web-sdk`. That bundle is 41KB gzipped -- more than the
-/// rest of this page's assets put together -- and loading it from a CDN
-/// would hand a third-party origin script access to every page, which is
-/// not a trade worth making next to webcaldav's stored CalDAV credentials.
-/// Self-hosting it would mean an assets directory and a Dockerfile change in
-/// two of the three apps.
+/// This app is the one that gets the real `@grafana/faro-web-sdk` rather
+/// than the 1.7KB hand-written client the sibling apps use, because it is
+/// the one where a replay is worth having: almost all of its behaviour is in
+/// the browser, and a CalDAV interop failure is hard to reconstruct from a
+/// stack trace alone.
 ///
-/// So this posts the same JSON the receiver already accepts, in 1.7KB
-/// gzipped: `exceptions` from window.onerror and unhandledrejection,
-/// `measurements` from the platform's own PerformanceObserver. Both shapes
-/// were sent to the live endpoint and checked in Loki before this was
-/// written -- they arrive as kind=exception and kind=measurement with the
-/// vitals extracted as queryable numeric fields.
+/// The bundles are served from `/pkg`, not a CDN. This page keeps a CalDAV
+/// password in localStorage, and a third-party script tag can read it.
 ///
-/// Given up against the real SDK: session continuity across navigations,
-/// automatic fetch/XHR spans, console capture. The endpoint is identical, so
-/// swapping it in later is a change to this constant and nothing else.
-const FARO_JS: &str = include_str!("faro.js");
+/// Three settings in faro-init.js are not optional, and none of them fails
+/// loudly when wrong -- all three were found by measuring:
+///   * `sessionTracking` -- without it nothing records, silently.
+///   * `requestCompression` -- without it the wire cost is 4.6x.
+///   * loading in `<head>` -- `recordAfter` only accepts DOMContentLoaded or
+///     load, so initialising after the page has loaded never starts at all.
+const FARO_INIT_JS: &str = include_str!("faro-init.js");
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -195,8 +192,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <AutoReload options=options.clone()/>
                 <HydrationScripts options/>
                 <MetaTags/>
-                // In <head>, not before </body>: the handlers have to be
-                // installed before the app's own scripts can throw.
+                // In <head> and not deferred: `recordAfter` only accepts
+                // DOMContentLoaded or load, so a late init never records.
                 <script>
                     {concat!(
                         "window.__FARO__={app:\"webcaldav\",version:\"",
@@ -204,7 +201,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                         "\"};"
                     )}
                 </script>
-                <script>{FARO_JS}</script>
+                <script src="/pkg/faro-web-sdk.js"></script>
+                <script src="/pkg/faro-replay.js"></script>
+                <script>{FARO_INIT_JS}</script>
             </head>
             // The background fills the viewport; the content column does
             // not. That is the entire desktop story.
