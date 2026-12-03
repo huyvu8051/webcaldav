@@ -73,7 +73,15 @@
     sessionTracking: { enabled: true, samplingRate: 1 },
 
     instrumentations: [
-      ...F.getWebInstrumentations({ captureConsole: false }),
+      // On, with the SDK's default levels -- which disable DEBUG, TRACE and
+      // LOG, so `console.log` is not captured. That is the noisy half and
+      // the half most likely to carry something a developer dumped while
+      // debugging; info, warn and error are the half worth keeping.
+      //
+      // `console.error` arrives as an exception rather than a log line,
+      // prefixed "console.error: ", which is why the error feed has entries
+      // nothing ever threw.
+      ...F.getWebInstrumentations({ captureConsole: true }),
       new R.ReplayInstrumentation({
         // Every default that hides user data is left alone and written out
         // here so that turning one off is a visible decision rather than an
