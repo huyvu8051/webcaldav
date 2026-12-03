@@ -303,8 +303,24 @@ fn grid_cells(first_of_month: NaiveDate) -> Vec<(NaiveDate, bool)> {
     let leading = first_of_month.weekday().num_days_from_monday() as i64;
     let total_days = days_in_month(first_of_month);
     let last_of_month = first_of_month + Duration::days(total_days - 1);
+    // Always six rows, never five.
+    //
+    // This used to pad to whichever multiple of seven the month happened to
+    // need, so December 2026 rendered 35 cells and March rendered 42, and the
+    // page changed height when you stepped between them. On a phone that
+    // reads as the layout jumping under your thumb. iOS Calendar, which the
+    // rest of this app follows, keeps the month grid a fixed six rows for the
+    // same reason.
+    //
+    // It also made three e2e assertions date-dependent: they expect 42 and
+    // passed only in the three months of 2026 that need six weeks. The suite
+    // was written in one of them and went red on 1 December.
+    //
+    // Six is always enough: the longest a month can span is 31 days starting
+    // on a Sunday, which is 6 leading blanks plus 31 = 37 cells.
     let raw_len = leading + total_days;
-    let grid_len = raw_len + ((7 - raw_len % 7) % 7);
+    debug_assert!(raw_len <= 42, "a month cannot span more than six weeks");
+    let grid_len = 42;
     let start = first_of_month - Duration::days(leading);
     (0..grid_len)
         .map(|i| {
@@ -312,6 +328,54 @@ fn grid_cells(first_of_month: NaiveDate) -> Vec<(NaiveDate, bool)> {
             (d, d >= first_of_month && d <= last_of_month)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod grid_shape {
+    use super::grid_cells;
+    use chrono::{Datelike, NaiveDate};
+
+    /// Every month of a leap year and a common one, not just whichever the
+    /// clock happens to be in. The e2e suite can only ever see today's month,
+    /// which is how this went unnoticed until a 35-cell December.
+    #[test]
+    fn every_month_is_six_rows_starting_monday() {
+        for year in [2024, 2026] {
+            for month in 1..=12 {
+                let first = NaiveDate::from_ymd_opt(year, month, 1).expect("a valid first");
+                let cells = grid_cells(first);
+                assert_eq!(cells.len(), 42, "{year}-{month:02} should be six rows");
+                for row in 0..6 {
+                    assert_eq!(
+                        cells[row * 7].0.weekday().num_days_from_monday(),
+                        0,
+                        "{year}-{month:02} row {row} should start on a Monday"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The padding days are the ones outside the month, and they have to be
+    /// marked as such or they would be styled like real days.
+    #[test]
+    fn only_this_months_days_are_marked_in_month() {
+        let first = NaiveDate::from_ymd_opt(2026, 12, 1).expect("a valid first");
+        let cells = grid_cells(first);
+        let in_month: Vec<_> = cells.iter().filter(|(_, is_in)| *is_in).collect();
+        assert_eq!(in_month.len(), 31, "December has 31 days");
+        assert_eq!(in_month[0].0, first);
+        assert!(
+            cells.iter().any(|(d, is_in)| !*is_in && *d < first),
+            "leading blanks"
+        );
+        assert!(
+            cells
+                .iter()
+                .any(|(d, is_in)| !*is_in && *d > in_month[30].0),
+            "trailing blanks"
+        );
+    }
 }
 
 /// How busy a day is. Reads out in the day header, not the month cell — a

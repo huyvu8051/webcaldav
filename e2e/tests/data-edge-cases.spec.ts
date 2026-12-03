@@ -127,12 +127,16 @@ test.describe('awkward data', () => {
     await expect(page.getByTestId('event-summary')).toContainText('onerror=alert(1)')
   })
 
-  // KNOWN BUG, low severity. `<` and `>` are dropped from a summary somewhere
-  // between the calendar-data and the card: the mock sends
-  // `SUMMARY:<img src=x onerror=alert(1)>` and the UI shows
-  // `img src=x onerror=alert(1)`. Not a security problem -- nothing is parsed
-  // as markup -- but a title containing angle brackets is silently mangled.
-  test.fail('angle brackets in a summary survive', async ({ mock, page }) => {
+  // Was a `test.fail`: `<` and `>` vanished from a summary between the
+  // calendar-data and the card, so `a <b> c` rendered as `a b c`. Never a
+  // security problem -- nothing is parsed as markup -- just silent mangling
+  // of any title containing them.
+  //
+  // The cause turned out to be the same one behind the silent save failures:
+  // rsdav discarded quick-xml's GeneralRef events, which deleted every
+  // escaped character in a parsed document rather than decoding it. Fixing
+  // that cured this at the same time, which is why it is a plain `test` now.
+  test('angle brackets in a summary survive', async ({ mock, page }) => {
     await withEvents(mock, page, [
       { uid: 'ev-angle', summary: 'a <b> c', start: `${ymd(0)}T090000`, end: `${ymd(0)}T100000` },
     ])

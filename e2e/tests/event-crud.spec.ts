@@ -57,12 +57,16 @@ test.describe('creating, editing and deleting events', () => {
     await expect(page.getByTestId('form-summary')).toHaveValue('')
   })
 
-  // KNOWN BUG, and the worst one here. `rsdav` returns Ok for a PUT that the
-  // server rejected, so `create_event`/`update_event` never reach their error
-  // arm: the sheet closes, no error appears, and the event was never written.
-  // Measured against a 507: 1 PUT sent, form closed, no error, server
-  // unchanged. Silent data loss.
-  test.fail('a failed save keeps the form open with what was typed', async ({ mock, page, connected }) => {
+  // Was a `test.fail` recording the worst bug in this file: `rsdav` returned
+  // Ok for a PUT the server had rejected, so `create_event`/`update_event`
+  // never reached their error arm. Against a 507 the sheet closed, no error
+  // appeared, and nothing had been written -- silent data loss, and the
+  // user's typing gone with the sheet.
+  //
+  // Fixed on both sides: `written()` in src/dav.rs now checks the status
+  // instead of assuming success, and rsdav stopped discarding the XML entity
+  // references that were corrupting the ETag it compared against.
+  test('a failed save keeps the form open with what was typed', async ({ mock, page, connected }) => {
     void connected
     mock.fail({ match: 'PUT', status: 507 })
     await fillNewEvent(page, { summary: 'Should survive', start: localDateTime(0, 9), end: localDateTime(0, 10) })
@@ -293,10 +297,11 @@ test.describe('creating, editing and deleting events', () => {
     expect(mock.calendar('work').events.map((e) => e.uid)).not.toContain('ev-standup')
   })
 
-  // KNOWN BUG, same root cause as the failed save: a 403 on DELETE comes back
-  // as Ok, so nothing is reported. The event does survive -- but only because
-  // the server refused, not because the app noticed.
-  test.fail('a failed delete says so and keeps the event', async ({ mock, page, connected }) => {
+  // Same root cause as the failed save, and the subtler half of it: a 403 on
+  // DELETE came back as Ok, so nothing was reported. The event survived, but
+  // only because the server refused -- not because the app had noticed. A
+  // passing-looking delete that silently did nothing.
+  test('a failed delete says so and keeps the event', async ({ mock, page, connected }) => {
     void connected
     mock.fail({ match: 'DELETE', status: 403 })
     await dayCell(page, isoDay(0)).click()
