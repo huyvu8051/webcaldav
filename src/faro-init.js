@@ -98,12 +98,23 @@
       // nothing ever threw.
       ...F.getWebInstrumentations({ captureConsole: true }),
       new R.ReplayInstrumentation({
-        // Every default that hides user data is left alone and written out
-        // here so that turning one off is a visible decision rather than an
-        // omission. This app shows real calendars: event titles, locations,
-        // who someone is meeting.
+        // Input values only.
+        //
+        // `maskTextSelector: "*"` was here and is deliberately gone. It
+        // masked every text node, which made a replay of this app a page of
+        // asterisks -- readable enough to see where someone clicked and
+        // useless for seeing what they were looking at when they did.
+        //
+        // What that costs, plainly: a recording now shows real calendar
+        // contents -- event titles, locations, who someone is meeting. The
+        // Privacy page does not mention session recording yet, and that gap
+        // matters more with this off than it did with it on.
+        //
+        // `maskAllInputs` stays, so what someone types is still replaced
+        // before it leaves the browser. That covers the CalDAV password on
+        // the connect form, which is the one value here that is a secret
+        // rather than merely private.
         maskAllInputs: true,
-        maskTextSelector: "*",
         collectFonts: false,
         inlineImages: false,
         inlineStylesheet: false,
