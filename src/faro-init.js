@@ -100,10 +100,17 @@
       new R.ReplayInstrumentation({
         // Input values only.
         //
-        // `maskTextSelector: "*"` was here and is deliberately gone. It
-        // masked every text node, which made a replay of this app a page of
-        // asterisks -- readable enough to see where someone clicked and
-        // useless for seeing what they were looking at when they did.
+        // `maskTextSelector: null` is the line that does it, and deleting
+        // the option does NOT: `*` is this instrumentation's own default,
+        // not rrweb's, and the options are a spread over those defaults.
+        // Removing the line and deploying changed nothing -- the recorder
+        // still reported `maskTextSelector: "*"` -- which is why it is set
+        // explicitly rather than left out.
+        //
+        // With `*`, a replay of this app was a page of asterisks: enough to
+        // see where someone clicked, useless for seeing what they were
+        // looking at when they did.
+        maskTextSelector: null,
         //
         // What that costs, plainly: a recording now shows real calendar
         // contents -- event titles, locations, who someone is meeting. The
