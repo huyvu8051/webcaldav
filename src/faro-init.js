@@ -72,6 +72,21 @@
     // resolves, and nothing is ever recorded. Measured, not guessed.
     sessionTracking: { enabled: true, samplingRate: 1 },
 
+    // `console.log` included, `debug` and `trace` not.
+    //
+    // The SDK's default also disables LOG, which made the replay viewer's
+    // console tab silently omit the most common console call in the
+    // language -- a session where someone had logged four things showed an
+    // empty tab. debug and trace stay off: they are the levels people leave
+    // behind in loops.
+    //
+    // The cost is real and accepted: every console.log from every visitor
+    // now goes to Loki, so anything dumped there while debugging is
+    // retained for seven days.
+    consoleInstrumentation: {
+      disabledLevels: [F.LogLevel.DEBUG, F.LogLevel.TRACE],
+    },
+
     instrumentations: [
       // On, with the SDK's default levels -- which disable DEBUG, TRACE and
       // LOG, so `console.log` is not captured. That is the noisy half and
